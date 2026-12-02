@@ -27,17 +27,17 @@ Every header appended by either path is checked for proof-of-work and prev-hash 
 
 ## Downloading an archive
 
-To skip the fetch, download a prebuilt archive with `ots headers bootstrap`:
+To skip the fetch, download a prebuilt archive with `ots headers bootstrap`. A signed and timestamped mainnet snapshot is published at https://github.com/djdarcy/dazzle-opentimestamps-client/releases/tag/mainnet-headers-2026-10-22:
 
-    $ ots headers bootstrap https://example.com/headers-mainnet.bin
-    Downloading header archive from https://example.com/headers-mainnet.bin
+    $ ots headers bootstrap https://github.com/djdarcy/dazzle-opentimestamps-client/releases/download/mainnet-headers-2026-10-22/headers-mainnet.bin --sha256 ae2c6a0295b66420defa8f5ac3c99aed823009764295d92dfbda19e094059ce4
+    Downloading header archive from https://github.com/.../headers-mainnet.bin
     ... downloaded 10 MB
     ...
     Validating archive (PoW + chain continuity, every header)...
-    Validated 949588 header(s) (heights 0..949587)
+    Validated 972686 header(s) (heights 0..972685)
     Installed archive at .../headers-mainnet.bin
 
-The file is validated before install: proof-of-work and continuity for every header, header 0 must be the real genesis block, and where the archive reaches the shipped checkpoint height it must hold that block. A host can give you the real chain or a rejected file. `--sha256 HEX` adds an integrity precheck, `--force` overwrites an existing archive, and `--output PATH` installs elsewhere. Sources can be anything urllib supports, including `file://`.
+The file is validated before install: proof-of-work and continuity for every header, the real genesis block if the file starts at height 0, the shipped checkpoint block at its height, and above the checkpoint the difficulty rule. A file that does not contain the checkpoint is refused. A host can give you the real chain or a rejected file, so the host does not need to be trusted. `--sha256 HEX` adds an integrity precheck, `--force` overwrites an existing archive, and `--output PATH` installs elsewhere. Sources can be anything urllib supports, including `file://`.
 
 ## How an archive is checked when verify reads it
 
@@ -93,6 +93,8 @@ A sidecar is therefore a few hundred bytes that a recipient compares to their ow
     Header count: 800001
     Height range: 0..800000
     File size:    64000016 bytes
+
+On a sidecar it lists the heights the sidecar holds instead of a range. Given a `.ots` proof, it points to `ots info`, which shows the blocks the proof attests.
 
 ## Verify flags
 

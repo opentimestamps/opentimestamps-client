@@ -15,7 +15,7 @@
 * `ots headers bootstrap <url>` installs a prebuilt archive after
   validating it.
 * `ots headers fetch <file>.ots` writes a sidecar holding the headers a
-  proof names, next to the `.ots`.
+  proof names, next to the `.ots`. `ots headers info` reads it.
 * Archives are validated when read and when written: proof-of-work on
   every header, the shipped checkpoint block at its height, continuity
   between the checkpoint and the attested height, and above the
@@ -24,8 +24,8 @@
   sidecar: it verifies only against the user's own archive, and with no
   archive to check it against `verify` reports it as not verified and
   exits 1. `fetch` says so when it writes such a file. With no flags,
-  `verify` reads the local archive first and asks explorers only above
-  it.
+  `verify` reads the local archive for the heights it holds and asks
+  explorers for the rest.
 * The default archive path is now `<cache_dir>/headers-<network>.bin`.
   Rename an existing `headers.bin` to keep using it.
 * `--headers` now selects the network's parameters, so regtest archives

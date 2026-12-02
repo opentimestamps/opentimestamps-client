@@ -1185,11 +1185,35 @@ def _headers_fetch_sidecar(args):
 
 
 def headers_info_command(args):
-    """Print information about a local header archive."""
+    """Print information about a local header archive or sidecar."""
     archive = otsclient.headers.HeaderArchive(args.archive_path)
     if not archive.exists():
         logging.error("Archive file not found: %s" % args.archive_path)
         sys.exit(1)
+
+    with open(args.archive_path, 'rb') as fd:
+        head = fd.read(len(DetachedTimestampFile.HEADER_MAGIC))
+    if head == DetachedTimestampFile.HEADER_MAGIC:
+        logging.error("%s is a timestamp proof, not a header file. "
+                      "Use `ots info %s` to see the blocks it attests." % (
+                          args.archive_path, args.archive_path))
+        sys.exit(1)
+
+    if head[:4] == otsclient.headers.VERIFY_CACHE_MAGIC:
+        cache = otsclient.headers.VerifyCache(args.archive_path)
+        try:
+            network, count = cache.read_file_header()
+            heights = sorted(h for h, _header in cache.iter_records())
+        except otsclient.headers.HeaderArchiveError as exp:
+            logging.error("Invalid sidecar: %s" % exp)
+            sys.exit(1)
+        print("Path:         %s" % args.archive_path)
+        print("Format:       sidecar (headers at the heights a proof attests)")
+        print("Network:      %s" % network)
+        print("Header count: %d" % count)
+        print("Heights:      %s" % (', '.join(str(h) for h in heights) or '(empty)'))
+        print("File size:    %d bytes" % os.path.getsize(args.archive_path))
+        return
 
     try:
         info = archive.info()

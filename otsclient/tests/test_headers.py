@@ -1297,6 +1297,29 @@ class TestArchiveAnchor(unittest.TestCase):
                 src.get_header_at_height(5)
         self.assertEqual(Fetcher.asked, [5])
 
+    def test_no_flag_path_asks_fetcher_below_archive_start(self):
+        # An archive built with --since-height holds the checkpoint but not
+        # the heights below its start. Those go to the fetcher, as heights
+        # above the archive do. Reported by fametrano on #164.
+        from otsclient.headers import AutoFetchHeaderSource
+
+        class Fetcher:
+            asked = []
+
+            def fetch_header(self, height):
+                self.asked.append(height)
+                raise ConnectionError('offline')
+
+        a = _raw_archive(self.path('arch.bin'), 'mainnet', 1,
+                         [MAINNET_BLOCK1, MAINNET_BLOCK2])
+        with mock.patch.dict(CHECKPOINTS, {'mainnet': (2, self.block2.GetHash())}):
+            src = AutoFetchHeaderSource(None, Fetcher(), 'mainnet', log=False,
+                                        archive=LocalArchiveHeaderSource(a))
+            self.assertEqual(src.get_header_at_height(1).GetHash(), self.block1.GetHash())
+            with self.assertRaises(ConnectionError):
+                src.get_header_at_height(0)
+        self.assertEqual(Fetcher.asked, [0])
+
     def test_swapped_archive_is_walked_again(self):
         # After an honest file has been walked, a forged file of the same
         # size is swapped in under the path with the old mtime. The read

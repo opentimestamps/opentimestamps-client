@@ -555,6 +555,10 @@ class LocalArchiveHeaderSource(BlockHeaderSource):
         # header comes back from the same open file the walk read.
         return check_archive_anchor(self.archive, height)
 
+    def get_start_height(self):
+        _network, start_height, _header_count = self.archive.read_file_header()
+        return start_height
+
     def get_block_count(self):
         _network, start_height, header_count = self.archive.read_file_header()
         if header_count == 0:
@@ -1015,7 +1019,8 @@ class AutoFetchHeaderSource(BlockHeaderSource):
             self.cache.create(self.network)
 
     def get_header_at_height(self, height):
-        if self.archive is not None and height <= self.archive.get_block_count():
+        if (self.archive is not None and
+                self.archive.get_start_height() <= height <= self.archive.get_block_count()):
             return self.archive.get_header_at_height(height)
         if self.cache is not None and self.cache.exists():
             cache_network, _count = self.cache.read_file_header()
@@ -1375,25 +1380,26 @@ class BitcoinP2PHeaderFetcher:
                 "No Bitcoin P2P peers available "
                 "(DNS seed discovery returned nothing; try --p2p-peer host[:port])")
 
-        appended_total = 0
+        start_count = archive.read_file_header()[2]
+        at_tip = False
         for peer_host, peer_port in peers:
             try:
                 with _P2PPeerSession(peer_host, peer_port, self.timeout) as session:
-                    appended_from_this_peer = self._drain_peer(
-                        session, archive, until_height)
-                    appended_total += appended_from_this_peer
-                    if appended_from_this_peer == 0:
+                    if self._drain_peer(session, archive, until_height) == 0:
                         # Peer says we're done (returned an empty headers list).
-                        return appended_total
+                        at_tip = True
+                        break
             except (socket.error, EOFError, P2PFetcherError) as exp:
-                logging.debug("P2P peer %s:%d failed (appended=%d so far): %s" % (
-                    peer_host, peer_port, appended_total, exp))
+                logging.debug("P2P peer %s:%d failed: %s" % (peer_host, peer_port, exp))
                 continue
 
-        if appended_total == 0:
+        # Count from the archive, not from each peer. A peer that drops after
+        # sending some headers has still appended them.
+        appended = archive.read_file_header()[2] - start_count
+        if not at_tip and appended == 0:
             raise P2PFetcherError(
                 "All %d peer(s) failed without appending any headers" % len(peers))
-        return appended_total
+        return appended
 
     def _drain_peer(self, session, archive, until_height, log_every=5000):
         """Repeatedly request headers from one peer until done or it stops responding.
