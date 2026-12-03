@@ -11,7 +11,7 @@
 
 import sys
 
-import appdirs
+import platformdirs
 import argparse
 import binascii
 import io
@@ -278,6 +278,42 @@ def is_timestamp_complete(stamp, args):
     else:
         return False
 
+# Calendar URL -> thread of the last request to it
+calendar_requests_in_flight = {}
+
+def get_timestamp_within(calendar, commitment, timeout):
+    """Ask a calendar for a commitment, giving up after timeout seconds in total
+
+    The timeout of the request itself applies to each read, so a calendar that
+    sends a byte at a time never trips it. The request runs in a thread that is
+    left behind when time runs out. No new request goes to a calendar while
+    that thread runs, so that a calendar that stalls costs one thread and one
+    socket, however many rounds are made.
+    """
+    earlier = calendar_requests_in_flight.get(calendar.url)
+    if earlier is not None and earlier.is_alive():
+        raise urllib.error.URLError("an earlier request is still running")
+
+    results = Queue()
+
+    def get_timestamp_async():
+        try:
+            results.put((calendar.get_timestamp(commitment, timeout=timeout), None))
+        except BaseException as exp:
+            results.put((None, exp))
+
+    thread = threading.Thread(target=get_timestamp_async, daemon=True)
+    calendar_requests_in_flight[calendar.url] = thread
+    thread.start()
+    try:
+        upgraded_stamp, exp = results.get(timeout=timeout)
+    except Empty:
+        raise urllib.error.URLError("no complete answer within %d seconds" % timeout)
+
+    if exp is not None:
+        raise exp
+    return upgraded_stamp
+
 def upgrade_timestamp(timestamp, args):
     """Attempt to upgrade an incomplete timestamp to make it verifiable
 
@@ -353,7 +389,7 @@ def upgrade_timestamp(timestamp, args):
                         calendar = remote_calendar(calendar_url)
 
                         try:
-                            upgraded_stamp = calendar.get_timestamp(commitment)
+                            upgraded_stamp = get_timestamp_within(calendar, commitment, args.timeout)
                         except opentimestamps.calendar.CommitmentNotFoundError as exp:
                             logging.warning("Calendar %s: %s" % (attestation.uri, exp.reason))
                             continue
@@ -380,9 +416,10 @@ def upgrade_timestamp(timestamp, args):
         if not args.wait:
             break
 
-        elif found_new_attestations:
-            # We got something new, so loop around immediately to check if
-            # we're now complete
+        elif found_new_attestations and is_timestamp_complete(timestamp, args):
+            # We got something new that completes the timestamp, so loop
+            # around immediately. Anything else must not skip the wait:
+            # calendars can answer with new attestations on every request.
             continue
 
         else:
@@ -926,9 +963,9 @@ def headers_fetch_command(args):
         # don't collide on the same path. Lives in the OS cache dir
         # regardless of --no-cache (which only disables the timestamp
         # cache).
-        appdirs_default = appdirs.AppDirs('ots', 'opentimestamps')
+        dirs = platformdirs.PlatformDirs('ots', 'opentimestamps')
         args.headers_path = os.path.join(
-            appdirs_default.user_cache_dir, 'headers-%s.bin' % args.btc_net)
+            dirs.user_cache_dir, 'headers-%s.bin' % args.btc_net)
 
     archive = otsclient.headers.HeaderArchive(args.headers_path)
 
@@ -1241,9 +1278,9 @@ def headers_bootstrap_command(args):
     or the hours an HTTP fetch would take.
     """
     if args.headers_path is None:
-        appdirs_default = appdirs.AppDirs('ots', 'opentimestamps')
+        dirs = platformdirs.PlatformDirs('ots', 'opentimestamps')
         args.headers_path = os.path.join(
-            appdirs_default.user_cache_dir,
+            dirs.user_cache_dir,
             'headers-%s.bin' % args.btc_net)
 
     if os.path.exists(args.headers_path) and not args.force_overwrite:
