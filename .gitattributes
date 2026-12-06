@@ -1,0 +1,10 @@
+/examples/bad-stamp.txt -text
+/examples/different-blockchains.txt -text
+/examples/hello-world.txt -text
+/examples/incomplete.txt -text
+/examples/known-and-unknown-notary.txt -text
+/examples/merkle1.txt -text
+/examples/merkle2.txt -text
+/examples/merkle3.txt -text
+/examples/two-calendars.txt -text
+/examples/unknown-notary.txt -text
